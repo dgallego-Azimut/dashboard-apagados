@@ -217,6 +217,11 @@ body{font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
 .kc-fin-row{gap:8px;}
 .kc-ur .kc-fin-val{color:rgba(245,166,35,.85);}.kc-az .kc-fin-val{color:rgba(0,196,122,.85);}
 
+.kc-pay{display:flex;flex-direction:column;gap:3px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);}
+.kc-pay .kc-fin-lbl{white-space:nowrap;}
+.kc-pay-val{font-size:16px;font-weight:800;white-space:nowrap;}
+.kc-pay-mes{font-size:10px;color:var(--text-dim);font-style:italic;}
+.kc-ur .kc-pay-val{color:var(--orange);}.kc-az .kc-pay-val{color:var(--green);}.kc-pe .kc-pay-val{color:var(--red);}
 .kc-detail-btn{
   margin-top:11px; width:100%;
   background:rgba(245,166,35,.08); border:1px solid rgba(245,166,35,.4);
@@ -629,6 +634,7 @@ html,body{background:var(--bg);color:var(--text);}
         <div class="kc-fin-item kc-fin-right"><div class="kc-fin-lbl">% del total</div><div class="kc-fin-val" id="kUrPct">—</div></div>
       </div>
       <button type="button" class="kc-detail-btn" data-goto="millicom">Ver detalle →</button>
+      <div class="kc-pay"><span class="kc-fin-lbl">Reporte último pago</span><span class="kc-pay-val" id="kUrPay">—</span><span class="kc-pay-mes">Consolidado <span class="payMes">septiembre 2026</span></span></div>
     </div>
     <div class="kc kc-az">
       <div class="kc-lbl">Azimut</div>
@@ -639,6 +645,7 @@ html,body{background:var(--bg);color:var(--text);}
         <div class="kc-fin-item kc-fin-right"><div class="kc-fin-lbl">% del total</div><div class="kc-fin-val" id="kAzPct">—</div></div>
       </div>
       <button type="button" class="kc-detail-btn kc-detail-btn-green" data-goto="azimut">Ver detalle →</button>
+      <div class="kc-pay"><span class="kc-fin-lbl">Reporte último pago</span><span class="kc-pay-val" id="kAzPay">—</span><span class="kc-pay-mes">Consolidado <span class="payMes">septiembre 2026</span></span></div>
     </div>
     <div class="kc kc-pe">
       <div class="kc-lbl">Permanecen</div>
@@ -648,6 +655,7 @@ html,body{background:var(--bg);color:var(--text);}
         <div class="kc-fin-item"><div class="kc-fin-lbl">Potencial que no se percibirá</div><div class="kc-fin-val" id="kPermVpm">—</div></div>
         <div class="kc-fin-item kc-fin-right"><div class="kc-fin-lbl">% del total</div><div class="kc-fin-val" id="kPermPct">—</div></div>
       </div>
+      <div class="kc-pay"><span class="kc-fin-lbl">Reporte último pago</span><span class="kc-pay-val" id="kPermPay">—</span><span class="kc-pay-mes">Consolidado <span class="payMes">septiembre 2026</span></span></div>
     </div>
     <div class="kc kc-av">
       <div class="kc-lbl">Avance Azimut</div>
@@ -1003,6 +1011,14 @@ function toDate(v){
 const isAz   = r => AZIMUT_GROUP.includes(r.UniRed);
 const isEjec = v => /^ejecutado/.test(norm(v));
 /* Cuenta que permanece: columna Acción (Y) = “Permanece” (sin importar mayúsculas ni espacios) */
+/* Mes fijo del “Pago” en las tarjetas Millicom / Azimut / Permanecen.
+   Se busca la columna “Consolidado Septiembre 2026” por nombre (no por letra).
+   Para cambiar de mes, ajustar PAGO_MES (año-mes). */
+const PAGO_MES = '2026-09';
+/* Se busca por nombre (“Consolidado Septiembre 2026”); si no existe, se usa la columna AL */
+const PAGO_COL_AL = 37;   /* A=0 … AL=37 */
+const pagoIdx = () => { const i = CONS.findIndex(c => c.key === PAGO_MES); return i>=0 ? i : CONS.findIndex(c => c.i === PAGO_COL_AL); };
+const payUlt = rows => { const i = pagoIdx(); return i<0 ? 0 : rows.reduce((s,r)=> s + (r.Cons[i]||0), 0); };
 const isPerm = r => norm(r.UniRed) === 'permanece';
 /* Gestión Actas: 'con' = Ejecutado (con soporte), 'sin' = Ejecutado sin soporte, '' = otro/vacío */
 function actaTipo(v){
@@ -1235,7 +1251,9 @@ function initDashboard(data, fname){
   document.getElementById('dashDate').textContent = nowStr();
   document.getElementById('dashFile').textContent = fname;
   document.getElementById('kAzSub').textContent = 'Responsabilidad = Azimut';
-  document.getElementById('thMes').textContent = CONS.length ? 'Consolidado '+CONS[CONS.length-1].short : 'Consolidado reciente';
+  document.getElementById('thMes').textContent = pagoIdx()>=0 ? 'Consolidado '+CONS[pagoIdx()].short : 'Consolidado Sep 2026 (no encontrado)';
+  /* Pago del mes fijo PAGO_MES (Consolidado Septiembre 2026) */
+  { const i = pagoIdx(); document.querySelectorAll('.payMes').forEach(e=> e.textContent = i>=0 ? CONS[i].label : '— falta columna Consolidado Septiembre 2026'); }
   buildFilters();
   buildDetailHead();
   document.getElementById('uploadView').style.display = 'none';
@@ -1416,6 +1434,7 @@ function renderResumen(){
   document.getElementById('kPerm').textContent    = fmtN(perm.length);
   document.getElementById('kPermVpm').textContent = fmtMill(perm.reduce((s,r)=>s+r.VPM,0));
   document.getElementById('kPermPct').textContent = pct(perm.length, tot);
+  document.getElementById('kPermPay').textContent = fmtMill(payUlt(perm));
   document.getElementById('kAz').textContent  = fmtN(respAz.length);
   document.getElementById('kAvAz').textContent = avPct.toFixed(1).replace('.',',')+'%';
   document.getElementById('kAzEjec').textContent = fmtN(azEjec);
@@ -1445,6 +1464,8 @@ function renderResumen(){
   /* Potencial de ahorro = Σ Valor promedio mensual (columna F) de los sitios con Responsabilidad = Millicom */
   document.getElementById('kUrVpm').textContent    = fmtMill(respMi.reduce((s,r)=>s+r.VPM,0));
   document.getElementById('kUrPct').textContent    = pct(respMi.length, tot);
+  document.getElementById('kUrPay').textContent    = fmtMill(payUlt(respMi));
+  document.getElementById('kAzPay').textContent    = fmtMill(payUlt(respAz));
   const lp = objetivo>0 ? logrado/objetivo*100 : 0;
   document.getElementById('pmAz').textContent = lp.toFixed(1).replace('.',',')+'%';
   document.getElementById('pmBar').style.width = Math.min(100,lp)+'%';
@@ -1463,7 +1484,7 @@ function renderResumen(){
   F.forEach(r=>{
     const k = r.UniRed||'(sin dato)';
     um[k] = um[k] || {k, n:0, e:0, vpm:0, mes:0};
-    um[k].n++; if(isEjec(r.Gestion)) um[k].e++; um[k].vpm += r.VPM; um[k].mes += r.Cons.length ? r.Cons[r.Cons.length-1] : 0;
+    um[k].n++; if(isEjec(r.Gestion)) um[k].e++; um[k].vpm += r.VPM; um[k].mes += (pagoIdx()>=0 ? (r.Cons[pagoIdx()]||0) : 0);
   });
   const ue = Object.values(um).sort((a,b)=>{ const ia=UR_ORDER.indexOf(a.k), ib=UR_ORDER.indexOf(b.k); return (ia<0?99:ia)-(ib<0?99:ib) || b.n-a.n; });
   const ut = ue.reduce((s,r)=>({n:s.n+r.n,e:s.e+r.e,vpm:s.vpm+r.vpm,mes:s.mes+r.mes}),{n:0,e:0,vpm:0,mes:0});
